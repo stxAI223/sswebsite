@@ -449,7 +449,7 @@
     document.documentElement.style.overflow = "hidden";
     if (!historyPushed) { try { history.pushState({ ssgModal: 1 }, ""); historyPushed = true; } catch (e) {} }
     track("popup_open", { step: step });
-    if (step === 2) setTimeout(function () { var w = $("#q-business"); if (w && !w.value) w.focus(); }, 80);
+    if (step === 2) setTimeout(function () { var w = $("#q-website"); if (w && !w.value) w.focus(); }, 80);
   }
   function closeModal(fromHistory) {
     if (!modal.open && !modal.hasAttribute("open")) return;
@@ -474,14 +474,14 @@
     }
   });
 
-  // step 2: two quick questions (business required, what eats their week optional)
-  var bizInput = form2.elements.business, weekInput = form2.elements.automate_first;
+  // step 2: two quick questions (company website required, what they want to automate optional)
+  var bizInput = form2.elements.website, weekInput = form2.elements.automate_first;
   function collectAnswers() {
-    return { business: bizInput.value.trim(), automate_first: weekInput.value.trim() };
+    return { website: bizInput.value.trim(), automate_first: weekInput.value.trim() };
   }
   function restoreAnswers(a) {
     if (!a) return;
-    if (a.business) bizInput.value = a.business;
+    if (a.website || a.business) bizInput.value = a.website || a.business;
     if (a.automate_first) weekInput.value = a.automate_first;
   }
   // finished answers, or a half-finished draft from a popup they closed
@@ -489,18 +489,18 @@
 
   [bizInput, weekInput].forEach(function (inp) {
     inp.addEventListener("input", function () {
-      if (inp === bizInput && bizInput.value.trim().length >= 2) { setErr(bizInput, $("#q-business-err"), false); $("#q-err").classList.remove("on"); }
+      if (inp === bizInput && bizInput.value.trim().length >= 3) { setErr(bizInput, $("#q-website-err"), false); $("#q-err").classList.remove("on"); }
       writeJSON(LS, "ssg_q_draft", collectAnswers());
     });
     inp.addEventListener("change", function () { track("field_filled", { form: "questions", field: inp.name }); });
   });
   form2.addEventListener("submit", function (e) {
     e.preventDefault();
-    var bad = bizInput.value.trim().length < 2;
-    setErr(bizInput, $("#q-business-err"), bad);
+    var bad = bizInput.value.trim().length < 3;
+    setErr(bizInput, $("#q-website-err"), bad);
     $("#q-err").classList.toggle("on", bad);
     if (bad) {
-      track("form_error", { form: "questions", fields: "business" });
+      track("form_error", { form: "questions", fields: "website" });
       bizInput.focus();
       return;
     }

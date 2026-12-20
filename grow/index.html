@@ -204,16 +204,16 @@
       <p class="lede">So the call is about your business, not small talk.</p>
       <div class="qs">
         <div class="field">
-          <label for="q-business">What's your business?</label>
-          <input id="q-business" name="business" type="text" autocomplete="organization" placeholder="Company name or website" required>
-          <p class="err" id="q-business-err">Please tell us your business.</p>
+          <label for="q-website">Company website</label>
+          <input id="q-website" name="website" type="text" inputmode="url" autocomplete="url" placeholder="company.com" required>
+          <p class="err" id="q-website-err">Please add your company website.</p>
         </div>
         <div class="field">
-          <label for="q-automate">What eats most of your week? <span class="opt">(optional)</span></label>
-          <textarea id="q-automate" name="automate_first" rows="3" maxlength="500" placeholder="e.g. following up with leads, invoicing, answering the same emails"></textarea>
+          <label for="q-automate">What do you want to automate, or talk about on the call? <span class="opt">(optional)</span></label>
+          <textarea id="q-automate" name="automate_first" rows="3" maxlength="500" placeholder="e.g. lead follow-up, invoicing, answering the same emails"></textarea>
         </div>
       </div>
-      <p class="err" id="q-err" role="alert">Please tell us your business.</p>
+      <p class="err" id="q-err" role="alert">Please add your company website.</p>
       <div class="m-actions">
         <button class="g-btn wide" type="submit" data-track="step2_submit">Next: pick a time <span class="arr" aria-hidden="true">&rarr;</span></button>
         <p class="m-note">Your answers go straight to Salvador, nobody else.</p>
