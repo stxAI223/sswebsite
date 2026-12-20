@@ -159,6 +159,21 @@ a { color: inherit; }
 .g-subhead h3 { font-size: clamp(22px, 2.6vw, 28px); }
 .g-subhead p { margin-top: 8px; font-size: 15px; color: var(--soft); }
 @media (max-width: 700px) { .g-work { grid-template-columns: 1fr; } }
+/* outbound result cards mixed into the case studies grid */
+.gw-shot { background: #eef1f3; display: grid; place-items: center; padding: 18px; }
+.gw-shot::before { display: none; }
+.gw-shot > img:first-child { position: static; width: 100%; height: auto; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: var(--white); z-index: auto; }
+.gw-card.gw-out:hover .gw-media > img:first-child { transform: none; }
+.gw-big { display: block; font: 600 clamp(36px, 4.4vw, 48px)/1 var(--display); letter-spacing: -0.04em; margin-bottom: 6px; }
+.gw-out .gw-tag { color: var(--soft); }
+.g-work + .cases { margin-top: 18px; }
+/* stats bar: just the two big numbers */
+.case.solo.big { justify-content: center; padding: clamp(34px, 5vw, 52px) 30px; }
+.case.solo.big .stats { gap: clamp(40px, 10vw, 140px); justify-content: center; }
+.case.solo.big .stats div { text-align: center; }
+.case.solo.big .stats b { font-size: clamp(52px, 7.5vw, 88px); letter-spacing: -0.045em; margin-bottom: 10px; }
+.case.solo.big .stats span { font-size: 15px; color: rgba(255, 255, 255, 0.7); }
+@media (max-width: 700px) { .case.solo.big { align-items: center; } .case.solo.big .stats { gap: 28px; } }
 
 /* ---- closing ---- */
 .g-close { padding: clamp(72px, 9vw, 110px) 0 clamp(64px, 8vw, 96px); text-align: center; }
