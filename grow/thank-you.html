@@ -17,7 +17,7 @@
 <body data-page="thank-you">
 
 <header class="g-bar">
-  <div class="wrap"><img src="/images/logo.png" alt="SS Growth Automation" width="151" height="54"></div>
+  <div class="wrap"><a class="g-logo" href="/" data-track="logo"><img src="/images/logo.png" alt="SS Growth Automation home" width="151" height="54"></a></div>
 </header>
 
 <main>
@@ -25,8 +25,9 @@
 <section class="t-hero">
   <div class="wrap">
     <p class="t-badge">Your call is booked</p>
-    <h1>You're in<span hidden>, <span data-first-name></span></span>. <span class="mark">Watch this</span> before we talk.</h1>
-    <p class="g-sub">It's short. It walks you through how the system works, so we can spend the call on <b>your</b> business instead of the basics.</p>
+    <h1>You're in<span hidden>, <span data-first-name></span></span>.<span data-if-video hidden> <span class="mark">Watch this</span> before we talk.</span><span data-if-novideo> <span class="mark">Here's what's next.</span></span></h1>
+    <p class="g-sub" data-if-video hidden>It's short. It walks you through how the system works, so we can spend the call on <b>your</b> business instead of the basics.</p>
+    <p class="g-sub" data-if-novideo>Your confirmation email is on its way. A little prep below means we can spend the call on <b>your</b> business instead of the basics.</p>
 
     <div class="vsl-wrap">
       <!-- VIDEO: put the YouTube video ID in data-youtube. -->
@@ -36,13 +37,18 @@
     <div class="t-steps" data-section="next_steps">
       <div class="t-step">
         <p class="n">01</p>
-        <h3>Accept the invite</h3>
-        <p>A calendar invite is in your inbox now. Accept it so the time is held for you.</p>
+        <h3>Check your inbox</h3>
+        <p>Your confirmation and calendar invite are there now. Add it to your calendar so it doesn't get buried.</p>
       </div>
-      <div class="t-step">
+      <div class="t-step" data-if-video hidden>
         <p class="n">02</p>
         <h3>Watch the video</h3>
         <p>The one above. It answers the usual first questions, so the call goes further.</p>
+      </div>
+      <div class="t-step" data-if-novideo>
+        <p class="n">02</p>
+        <h3>List your busywork</h3>
+        <p>Jot down the tasks that eat the most hours each week. That's usually where we start.</p>
       </div>
       <div class="t-step">
         <p class="n">03</p>
@@ -103,7 +109,7 @@
 <section class="g-close" data-section="reschedule">
   <div class="wrap t-resched">
     <h2>Can't make it anymore?</h2>
-    <p>Use the reschedule link in your confirmation email instead of skipping the call. Salvador runs every call himself, so slots are limited and we'd rather give yours to someone else than leave it empty.</p>
+    <p>No problem. Use the reschedule link in your confirmation email and pick a time that suits you better. Salvador runs every call himself, so a quick heads-up lets him offer the slot to someone else.</p>
   </div>
 </section>
 

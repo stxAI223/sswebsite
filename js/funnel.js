@@ -1,12 +1,20 @@
 /* SS Growth Automation: booking funnel + tracking (/grow, /grow/thank-you).
-   Every step is sent to CONFIG.endpoint as JSON (one event per request).
-   The endpoint is the Google Sheet web app in funnel-setup/leads-sheet.gs,
-   but anything that accepts a POST works (an n8n or Zapier webhook, for example). */
+   Events are queued and sent in small batches (a few seconds apart, straight away for
+   form steps and bookings, and on the way out when the tab is hidden or closed).
+   Where they go:
+     - Supabase (default): set supabaseUrl + supabaseKey. Tables and the track() function
+       come from funnel-setup/supabase.sql. The key is the public "publishable"/anon key,
+       which can only call track(); it can't read anything.
+     - or any webhook that accepts a JSON POST (n8n, Zapier, the Google Sheet script in
+       funnel-setup/leads-sheet.gs): set endpoint instead. */
 (function () {
   "use strict";
 
   var CONFIG = {
-    // Paste the Apps Script web app URL here (ends in /exec). Empty = nothing is sent, events only go to the console.
+    // Supabase project URL (https://xxxx.supabase.co) and its publishable/anon key.
+    supabaseUrl: "https://tiuebyokvwzcygpwiojt.supabase.co",
+    supabaseKey: "sb_publishable_PjlPXrZJrHxiYLW1l27AWg_UPINiQOX",
+    // Alternative: a webhook URL. If both are empty, nothing is sent and events only go to the console.
     endpoint: "",
     calendly: "https://calendly.com/salvador-ai/new-meeting",
     thankYou: "/grow/thank-you"
@@ -54,6 +62,8 @@
   }
   if (hasTouch) writeJSON(LS, "ssg_last", touch);
   var last = readJSON(LS, "ssg_last") || {};
+  // event-level attribution comes from one touch, never a mix of two campaigns
+  var att = Object.keys(last).length ? last : first;
 
   function deviceType() {
     var w = Math.min(screen.width, screen.height);
@@ -63,25 +73,55 @@
   }
   var DEVICE = deviceType();
 
-  /* ---------- sending ---------- */
-  function send(payload, leaving) {
-    var body = JSON.stringify(payload);
-    if (!CONFIG.endpoint) {
+  /* ---------- sending (queued, batched) ---------- */
+  var SB = CONFIG.supabaseUrl && CONFIG.supabaseKey;
+  var queue = [], flushTimer = null;
+  function post(batch, leaving) {
+    if (SB) {
+      var body = JSON.stringify({ events: batch });
+      try {
+        fetch(CONFIG.supabaseUrl.replace(/\/+$/, "") + "/rest/v1/rpc/track", {
+          method: "POST", credentials: "omit", keepalive: body.length < 60000,
+          headers: { "Content-Type": "application/json", "apikey": CONFIG.supabaseKey },
+          body: body
+        }).then(function (r) {
+          // one retry for anything that didn't land (network blip, project waking up)
+          if (!r.ok && !leaving) setTimeout(function () { post(batch, true); }, 4000);
+        }, function () { if (!leaving) setTimeout(function () { post(batch, true); }, 4000); });
+      } catch (e) {}
+      return;
+    }
+    var raw = JSON.stringify(batch);
+    if (leaving && navigator.sendBeacon) {
+      try { if (navigator.sendBeacon(CONFIG.endpoint, new Blob([raw], { type: "text/plain;charset=UTF-8" }))) return; } catch (e) {}
+    }
+    try {
+      fetch(CONFIG.endpoint, { method: "POST", mode: "no-cors", credentials: "omit", keepalive: raw.length < 60000, headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: raw });
+    } catch (e) {}
+  }
+  function flush(leaving) {
+    clearTimeout(flushTimer); flushTimer = null;
+    while (queue.length && (SB || CONFIG.endpoint)) post(queue.splice(0, 40), leaving);
+  }
+  function send(payload, now) {
+    if (!SB && !CONFIG.endpoint) {
       (window.ssgEvents = window.ssgEvents || []).push(payload);
       if (window.console && console.debug) console.debug("[funnel]", payload.event, payload);
       return;
     }
-    if (leaving && navigator.sendBeacon) {
-      try { if (navigator.sendBeacon(CONFIG.endpoint, new Blob([body], { type: "text/plain;charset=UTF-8" }))) return; } catch (e) {}
-    }
-    try {
-      fetch(CONFIG.endpoint, { method: "POST", mode: "no-cors", credentials: "omit", keepalive: true, headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: body });
-    } catch (e) {}
+    queue.push(payload);
+    if (now) flush(false);
+    else if (!flushTimer) flushTimer = setTimeout(function () { flush(false); }, 3000);
   }
 
+  function savedContact() { return readJSON(LS, "ssg_contact") || {}; }
+
   // What we know about this person, attached to every update of their row in the Leads tab.
+  // Contact details ride along every time, so one lost request never loses them.
   function leadContext() {
+    var c = savedContact();
     return {
+      name: c.name || "", email: c.email || "", phone: c.phone || "",
       device: DEVICE,
       visits: parseInt(LS.getItem("ssg_visits"), 10) || 1,
       vsl_watched_pct: parseInt(LS.getItem("ssg_vsl_landing"), 10) || 0,
@@ -95,23 +135,24 @@
     };
   }
 
-  function track(event, data, lead, leaving) {
+  var URGENT = { apply_step1: 1, apply_step2: 1, call_booked: 1, honeypot_hit: 1 };
+  function track(event, data, lead) {
     var p = {
       event: event,
       ts: nowISO(),
       lead_id: LEAD_ID,
       session_id: SESSION_ID,
       page: PAGE,
-      utm_source: last.utm_source || first.utm_source || "",
-      utm_medium: last.utm_medium || first.utm_medium || "",
-      utm_campaign: last.utm_campaign || first.utm_campaign || "",
-      utm_content: last.utm_content || first.utm_content || "",
-      ref: last.ref || first.ref || "",
+      utm_source: att.utm_source || "",
+      utm_medium: att.utm_medium || "",
+      utm_campaign: att.utm_campaign || "",
+      utm_content: att.utm_content || "",
+      ref: att.ref || "",
       device: DEVICE,
       data: data || {}
     };
     if (lead) p.lead = Object.assign(leadContext(), lead);
-    send(p, leaving);
+    send(p, !!URGENT[event]);
   }
   window.ssgTrack = track;
 
@@ -149,21 +190,24 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       if (visibleSince) { visibleMs += Date.now() - visibleSince; visibleSince = 0; }
-      track("page_leave", { seconds_on_page: secondsOnPage(), max_scroll_pct: maxScroll, step: currentStep() }, null, true);
+      track("page_leave", { seconds_on_page: secondsOnPage(), max_scroll_pct: maxScroll, step: currentStep() });
+      flush(true);
     } else {
       visibleSince = Date.now();
       track("page_return", { seconds_on_page: secondsOnPage() });
     }
   });
+  addEventListener("pagehide", function () { flush(true); });
 
   if ("IntersectionObserver" in window) {
     var seen = {};
+    // a section counts as seen once its top reaches the upper 60% of the screen (works for tall sections on small phones)
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         var name = en.target.getAttribute("data-section") || en.target.id;
         if (en.isIntersecting && !seen[name]) { seen[name] = 1; track("section_view", { section: name, seconds_on_page: secondsOnPage() }); }
       });
-    }, { threshold: 0.35 });
+    }, { threshold: 0, rootMargin: "0px 0px -40% 0px" });
     $$("[data-section], #apply").forEach(function (el) { io.observe(el); });
   }
 
@@ -188,7 +232,7 @@
       s.src = "https://www.youtube.com/iframe_api";
       s.onerror = rej;
       document.head.appendChild(s);
-      setTimeout(rej, 6000);
+      setTimeout(rej, 6000); // no-op once resolved
     });
     return ytReady;
   }
@@ -198,14 +242,17 @@
     return m ? m[1] : (/^[\w-]{11}$/.test(v) ? v : "");
   }
 
+  var hasVideo = false;
   function initVSL(el) {
     var id = ytId(el.getAttribute("data-youtube"));
     var name = el.getAttribute("data-vsl") || "video";
     if (!id) {
-      el.classList.add("is-empty");
-      el.innerHTML = '<div class="vsl-empty"><div class="vsl-play">' + PLAY + '</div><p>Video coming soon</p></div>';
+      // no video yet: hide the whole slot instead of showing a placeholder
+      var wrap = el.closest(".vsl-wrap") || el;
+      wrap.hidden = true;
       return;
     }
+    hasVideo = true;
     var len = el.getAttribute("data-length");
     el.innerHTML = '<button class="vsl-poster" type="button" aria-label="Play video">' +
       '<span class="vsl-play">' + PLAY + "</span>" + (len ? '<span class="vsl-len">' + esc(len) + "</span>" : "") + "</button>";
@@ -214,16 +261,19 @@
     hi.onload = function () { poster.style.backgroundImage = "url(" + (hi.naturalWidth > 200 ? hi.src : "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg") + ")"; };
     hi.onerror = function () { poster.style.backgroundImage = "url(https://i.ytimg.com/vi/" + id + "/hqdefault.jpg)"; };
     hi.src = "https://i.ytimg.com/vi/" + id + "/maxresdefault.jpg";
-    poster.addEventListener("click", function () { playVSL(el, id, name); }, { once: true });
+    poster.addEventListener("click", function () { playVSL(el, id, name, poster); }, { once: true });
   }
 
-  function playVSL(el, id, name) {
+  function playVSL(el, id, name, poster) {
     track("video_click", { video: name });
     var key = "ssg_vsl_" + name;
     var maxPct = parseInt(LS.getItem(key), 10) || 0, marks = {}, watched = 0, timer = null, started = false, player;
+    // the poster stays on top (as a loading state) until the player is ready
+    poster.classList.add("is-loading");
+    poster.disabled = true;
     var holder = document.createElement("div");
-    el.innerHTML = "";
-    el.appendChild(holder);
+    el.insertBefore(holder, poster);
+    function dropPoster() { if (poster.parentNode) poster.parentNode.removeChild(poster); }
 
     function progress(pct) {
       if (pct > maxPct) { maxPct = pct; LS.setItem(key, String(pct)); }
@@ -254,7 +304,7 @@
         videoId: id,
         playerVars: vars,
         events: {
-          onReady: function (e) { try { e.target.playVideo(); } catch (x) {} },
+          onReady: function (e) { dropPoster(); try { e.target.playVideo(); } catch (x) {} },
           onStateChange: function (e) {
             if (e.data === YT.PlayerState.PLAYING) {
               if (!started) { started = true; track("video_play", { video: name }); }
@@ -270,10 +320,34 @@
     }, fallback);
   }
   $$(".vsl[data-vsl]").forEach(initVSL);
+  // copy that only makes sense with (or without) a video
+  $$("[data-if-video]").forEach(function (n) { n.hidden = !hasVideo; });
+  $$("[data-if-novideo]").forEach(function (n) { n.hidden = hasVideo; });
 
-  /* ---------- thank-you page personalisation ---------- */
-  var fname = SS.getItem("ssg_first_name") || (readJSON(LS, "ssg_contact") || {}).first || "";
+  /* ---------- thank-you page ---------- */
+  var fname = SS.getItem("ssg_first_name") || savedContact().first || "";
   if (fname) $$("[data-first-name]").forEach(function (n) { n.textContent = fname; n.parentNode.hidden = false; });
+
+  // Bookings made outside the popup (new-tab fallback) arrive here through Calendly's
+  // "redirect after booking" setting, which adds event details to the URL.
+  if (PAGE === "thank-you") {
+    var start = params.get("event_start_time") || "";
+    var viaRedirect = start || params.get("invitee_email") || params.get("booked") === "1";
+    if (viaRedirect) {
+      var upd = { status: "Booked" };
+      if (start) upd.meeting_time = start;
+      if (params.get("invitee_email") && !savedContact().email) upd.email = params.get("invitee_email").toLowerCase();
+      if (LS.getItem("ssg_booked") !== "1") {
+        LS.setItem("ssg_booked", "1");
+        upd.booked_at = nowISO();
+        track("call_booked", { via: "calendly_redirect", meeting_time: start }, upd);
+      } else if (start) {
+        track("meeting_time", { meeting_time: start }, upd);
+      }
+      // keep booking details out of the address bar
+      try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    }
+  }
 
   /* ---------- the application ---------- */
   var form1 = $("#apply-form");
@@ -282,7 +356,7 @@
   if (!form1 || !modal) return;
 
   var form2 = $("#pane-2"), pane3 = $("#pane-3"), calFrame = $("#cal-frame");
-  var contact = readJSON(LS, "ssg_contact") || {};
+  var contact = savedContact();
   var answers = readJSON(LS, "ssg_answers") || null;
 
   // bring back what they typed last time on this device
@@ -305,14 +379,23 @@
   });
 
   var started1 = false;
-  form1.addEventListener("focusin", function () { if (!started1) { started1 = true; track("form_start", { form: "apply" }); } });
+  var touched = false; // any sign of a person in the form (bots that fill the trap usually skip these)
+  function markTouched() { touched = true; if (!started1) { started1 = true; track("form_start", { form: "apply" }); } }
+  ["pointerdown", "keydown", "input", "change"].forEach(function (t) { form1.addEventListener(t, markTouched, true); });
+  form1.addEventListener("focusin", function () { touched = true; if (!started1) { started1 = true; track("form_start", { form: "apply" }); } });
   $$("input", form1).forEach(function (inp) {
-    inp.addEventListener("change", function () { if (inp.value.trim() && inp.name !== "company_url") track("field_filled", { form: "apply", field: inp.name }); });
+    inp.addEventListener("change", function () { if (inp.value.trim() && !inp.classList.contains("hp")) track("field_filled", { form: "apply", field: inp.name }); });
   });
 
+  var calNeedsInit = true;
   form1.addEventListener("submit", function (e) {
     e.preventDefault();
-    if (form1.elements.company_url.value) return; // bot
+    // spam trap: only bots fill it without ever touching a real field; anything else is logged, never dropped
+    var hp = form1.elements.hp_x7 ? form1.elements.hp_x7.value : "";
+    if (hp) {
+      track("honeypot_hit", { len: hp.length, touched_form: touched });
+      if (!touched) return;
+    }
     var name = form1.elements.name, email = form1.elements.email, phone = form1.elements.phone;
     var badName = name.value.trim().length < 2;
     var badEmail = !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim());
@@ -326,10 +409,21 @@
       return;
     }
     var full = name.value.trim().replace(/\s+/g, " ");
-    contact = { name: full, first: full.split(" ")[0], last: full.split(" ").slice(1).join(" "), email: email.value.trim().toLowerCase(), phone: phone.value.trim() };
+    var newEmail = email.value.trim().toLowerCase();
+    // a different email on this device is a different person (or a corrected typo): start fresh
+    if (contact.email && contact.email !== newEmail) {
+      LEAD_ID = uid();
+      LS.setItem("ssg_lid", LEAD_ID);
+      ["ssg_answers", "ssg_booked", "ssg_vsl_landing", "ssg_vsl_thankyou", "ssg_q_draft"].forEach(function (k) { LS.removeItem(k); });
+      answers = null;
+      form2.reset();
+    }
+    if (contact.email !== newEmail || contact.name !== full) calNeedsInit = true;
+    contact = { name: full, first: full.split(" ")[0], last: full.split(" ").slice(1).join(" "), email: newEmail, phone: phone.value.trim() };
     writeJSON(LS, "ssg_contact", contact);
     SS.setItem("ssg_first_name", contact.first);
-    track("apply_step1", { form: "apply" }, { status: "Applied", name: contact.name, email: contact.email, phone: contact.phone, applied_at: nowISO() });
+    track("apply_step1", { form: "apply", name: contact.name, email: contact.email, phone: contact.phone },
+      { status: "Applied", applied_at: nowISO(), suspect: hp ? "honeypot filled" : "" });
     openModal(answers ? 3 : 2);
   });
 
@@ -339,40 +433,80 @@
     $$(".m-steps i", modal).forEach(function (i, idx) { i.classList.toggle("on", idx < n); });
     form2.hidden = n !== 2;
     pane3.hidden = n !== 3;
-    if (n === 3) loadCalendly();
+    modal.setAttribute("aria-labelledby", n === 3 ? "cal-title" : "m-title");
+    if (n === 3) {
+      loadCalendly();
+      setTimeout(function () { var h = $("#cal-title"); if (h) h.focus({ preventScroll: true }); }, 60);
+    }
   }
+
+  // the phone back button / swipe closes the popup instead of leaving the page
+  var historyPushed = false;
   function openModal(step) {
     setStep(step);
-    if (modal.showModal) { if (!modal.open) modal.showModal(); } else modal.setAttribute("open", "");
+    if (modal.showModal) { if (!modal.open) modal.showModal(); }
+    else { modal.setAttribute("open", ""); modal.classList.add("no-dialog"); }
     document.documentElement.style.overflow = "hidden";
+    if (!historyPushed) { try { history.pushState({ ssgModal: 1 }, ""); historyPushed = true; } catch (e) {} }
     track("popup_open", { step: step });
     if (step === 2) setTimeout(function () { var w = $("#q-website"); if (!w.value) w.focus(); }, 80);
   }
-  function closeModal() {
-    track("popup_close", { step: modal.getAttribute("data-step"), booked: LS.getItem("ssg_booked") === "1" });
-    if (modal.close) modal.close(); else modal.removeAttribute("open");
+  function closeModal(fromHistory) {
+    if (!modal.open && !modal.hasAttribute("open")) return;
+    track("popup_close", { step: modal.getAttribute("data-step"), booked: LS.getItem("ssg_booked") === "1", via: fromHistory ? "back" : "close" });
+    if (modal.close) modal.close(); else { modal.removeAttribute("open"); modal.classList.remove("no-dialog"); }
+    document.documentElement.style.overflow = "";
+    if (historyPushed) {
+      historyPushed = false;
+      if (!fromHistory) { try { history.back(); } catch (e) {} }
+    }
   }
   modal.addEventListener("close", function () { document.documentElement.style.overflow = ""; });
-  modal.addEventListener("cancel", function (e) { e.preventDefault(); closeModal(); });
-  $("#m-close").addEventListener("click", closeModal);
+  modal.addEventListener("cancel", function (e) { e.preventDefault(); closeModal(false); });
+  $("#m-close").addEventListener("click", function () { closeModal(false); });
+  addEventListener("popstate", function () { if (historyPushed) closeModal(true); });
+  // coming back to /grow from the thank-you page (back button): don't show a stale "booked" popup
+  addEventListener("pageshow", function (e) {
+    if (e.persisted && LS.getItem("ssg_booked") === "1" && (modal.open || modal.hasAttribute("open"))) {
+      historyPushed = false;
+      if (modal.close) modal.close(); else modal.removeAttribute("open");
+      document.documentElement.style.overflow = "";
+    }
+  });
 
   // step 2: qualifying questions
-  if (answers) {
-    if (answers.website) form2.elements.website.value = answers.website;
-    if (answers.offer) form2.elements.offer.value = answers.offer;
+  function collectAnswers() {
+    function val(n) { var c = $('input[name="' + n + '"]:checked', form2); return c ? c.value : ""; }
+    return {
+      website: form2.elements.website.value.trim(),
+      offer: form2.elements.offer.value.trim(),
+      revenue: val("revenue"),
+      deal_size: val("deal_size"),
+      lead_sources: $$('input[name="lead_sources"]:checked', form2).map(function (c) { return c.value; }).join(", "),
+      timeline: val("timeline")
+    };
+  }
+  function restoreAnswers(a) {
+    if (!a) return;
+    if (a.website) form2.elements.website.value = a.website;
+    if (a.offer) form2.elements.offer.value = a.offer;
     ["revenue", "deal_size", "timeline"].forEach(function (k) {
-      var r = $$('input[name="' + k + '"]', form2).filter(function (i) { return i.value === answers[k]; })[0];
+      var r = $$('input[name="' + k + '"]', form2).filter(function (i) { return i.value === a[k]; })[0];
       if (r) r.checked = true;
     });
-    (answers.lead_sources || "").split(", ").forEach(function (v) {
+    (a.lead_sources || "").split(", ").forEach(function (v) {
       var c = $$('input[name="lead_sources"]', form2).filter(function (i) { return i.value === v; })[0];
       if (c) c.checked = true;
     });
   }
+  // finished answers, or a half-finished draft from a popup they closed
+  restoreAnswers(answers || readJSON(LS, "ssg_q_draft"));
+
   $$("input", form2).forEach(function (inp) {
     inp.addEventListener("change", function () {
-      var q = inp.closest(".q"); if (q) q.classList.remove("bad");
+      var q = inp.closest(".q"); if (q) { q.classList.remove("bad"); q.removeAttribute("aria-invalid"); }
       if (!$(".q.bad", form2)) $("#q-err").classList.remove("on");
+      writeJSON(LS, "ssg_q_draft", collectAnswers());
       track("field_filled", { form: "questions", field: inp.name, value: inp.type === "text" ? undefined : inp.value });
     });
   });
@@ -381,63 +515,90 @@
     var site = form2.elements.website;
     var badSite = site.value.trim().length < 3;
     setErr(site, $("#q-website-err"), badSite);
-    var missing = [];
+    var missing = [], missingLabels = [];
     $$(".q[data-required]", form2).forEach(function (q) {
       var ok = !!$("input:checked", q);
       q.classList.toggle("bad", !ok);
-      if (!ok) missing.push(q.getAttribute("data-name"));
+      if (ok) q.removeAttribute("aria-invalid"); else q.setAttribute("aria-invalid", "true");
+      if (!ok) {
+        missing.push(q.getAttribute("data-name"));
+        missingLabels.push($("legend", q).firstChild.textContent.trim().replace(/\?$/, ""));
+      }
     });
-    $("#q-err").classList.toggle("on", missing.length > 0);
+    var qErr = $("#q-err");
+    qErr.textContent = missing.length ? "Please pick an answer for: " + missingLabels.join(", ") + "." : "Please answer the questions above.";
+    qErr.classList.toggle("on", missing.length > 0);
     if (badSite || missing.length) {
       track("form_error", { form: "questions", fields: (badSite ? ["website"] : []).concat(missing).join(",") });
       if (badSite) site.focus();
+      else {
+        var q = $(".q.bad", form2);
+        q.scrollIntoView({ block: "center", behavior: "smooth" });
+        $("input", q).focus({ preventScroll: true });
+      }
       return;
     }
-    function val(n) { var c = $('input[name="' + n + '"]:checked', form2); return c ? c.value : ""; }
-    answers = {
-      website: site.value.trim(),
-      offer: form2.elements.offer.value.trim(),
-      revenue: val("revenue"),
-      deal_size: val("deal_size"),
-      lead_sources: $$('input[name="lead_sources"]:checked', form2).map(function (c) { return c.value; }).join(", "),
-      timeline: val("timeline")
-    };
+    answers = collectAnswers();
     writeJSON(LS, "ssg_answers", answers);
+    LS.removeItem("ssg_q_draft");
     track("apply_step2", { form: "questions" }, Object.assign({ status: "Qualified", qualified_at: nowISO() }, answers));
     setStep(3);
   });
 
   // step 3: Calendly, inside the popup
-  var calLoaded = false;
+  function calSource() { return Object.assign({}, first, last); }
+  function fallbackUrl() {
+    var src = calSource(), q = [];
+    if (contact.name) q.push("name=" + encodeURIComponent(contact.name));
+    if (contact.email) q.push("email=" + encodeURIComponent(contact.email));
+    ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"].forEach(function (k) { if (src[k]) q.push(k + "=" + encodeURIComponent(src[k])); });
+    return CONFIG.calendly + (q.length ? "?" + q.join("&") : "");
+  }
+  function showCalFallback(reason) {
+    calFrame.innerHTML = '<div class="cal-loading"><a class="g-btn" href="' + esc(fallbackUrl()) + '" target="_blank" rel="noopener" data-track="calendly_fallback">Open the calendar &rarr;</a></div>';
+    track(reason, {});
+    calState = "error";
+  }
+  var calState = "none", calTimer = null;
+  function initCal() {
+    calNeedsInit = false;
+    calFrame.innerHTML = "";
+    var src = calSource(), u = {};
+    if (src.utm_source) u.utmSource = src.utm_source;
+    if (src.utm_medium) u.utmMedium = src.utm_medium;
+    if (src.utm_campaign) u.utmCampaign = src.utm_campaign;
+    if (src.utm_content) u.utmContent = src.utm_content;
+    if (src.utm_term) u.utmTerm = src.utm_term;
+    window.Calendly.initInlineWidget({
+      // the popup already says who and how long, so Calendly's own header is hidden to show the calendar straight away
+      url: CONFIG.calendly + "?hide_event_type_details=1&hide_gdpr_banner=1&primary_color=00b3d4",
+      parentElement: calFrame,
+      prefill: { name: contact.name || "", firstName: contact.first || "", lastName: contact.last || "", email: contact.email || "" },
+      utm: u
+    });
+  }
   function loadCalendly() {
-    if (calLoaded) return;
-    calLoaded = true;
+    var alt = $(".cal-alt a", pane3);
+    if (alt) alt.href = fallbackUrl();
+    if (calState === "ready") { if (calNeedsInit) initCal(); return; }
+    if (calState === "loading") return;
+    calState = "loading";
+    calFrame.innerHTML = '<div class="cal-loading">Loading calendar…</div>';
     var s = document.createElement("script");
     s.src = "https://assets.calendly.com/assets/external/widget.js";
     s.async = true;
+    calTimer = setTimeout(function () { if (calState === "loading") showCalFallback("calendly_timeout"); }, 12000);
     s.onload = function () {
-      calFrame.innerHTML = "";
-      var u = {};
-      var src = Object.assign({}, first, last);
-      if (src.utm_source) u.utmSource = src.utm_source;
-      if (src.utm_medium) u.utmMedium = src.utm_medium;
-      if (src.utm_campaign) u.utmCampaign = src.utm_campaign;
-      if (src.utm_content) u.utmContent = src.utm_content;
-      if (src.utm_term) u.utmTerm = src.utm_term;
-      window.Calendly.initInlineWidget({
-        // the popup already says who and how long, so Calendly's own header is hidden to show the calendar straight away
-        url: CONFIG.calendly + "?hide_event_type_details=1&hide_gdpr_banner=1&primary_color=00b3d4",
-        parentElement: calFrame,
-        prefill: { name: contact.name || "", firstName: contact.first || "", lastName: contact.last || "", email: contact.email || "" },
-        utm: u
-      });
+      clearTimeout(calTimer);
+      if (!window.Calendly || !window.Calendly.initInlineWidget) return showCalFallback("calendly_error");
+      calState = "ready";
+      initCal();
     };
-    s.onerror = function () {
-      calFrame.innerHTML = '<div class="cal-loading"><a class="g-btn" href="' + CONFIG.calendly + '" target="_blank" rel="noopener">Open the calendar &rarr;</a></div>';
-      track("calendly_error", {});
-    };
+    s.onerror = function () { clearTimeout(calTimer); showCalFallback("calendly_error"); };
     document.head.appendChild(s);
   }
+  // if the script failed, reopening step 3 tries again
+  modal.addEventListener("close", function () { if (calState === "error") calState = "none"; });
 
   window.addEventListener("message", function (e) {
     var host = "";
@@ -448,13 +609,16 @@
     if (ev === "calendly.event_type_viewed") track("calendar_view", {});
     else if (ev === "calendly.date_and_time_selected") track("calendar_time_picked", {});
     else if (ev === "calendly.event_scheduled") {
+      if (LS.getItem("ssg_booked") === "1" && SS.getItem("ssg_booked_now") === "1") return;
       var pl = e.data.payload || {};
       var evUri = (pl.event && pl.event.uri) || "", invUri = (pl.invitee && pl.invitee.uri) || "";
       LS.setItem("ssg_booked", "1");
+      SS.setItem("ssg_booked_now", "1");
       track("call_booked", { calendly_event: evUri, calendly_invitee: invUri },
-        Object.assign({ status: "Booked", booked_at: nowISO(), calendly_event: evUri, calendly_invitee: invUri }, contact.email ? { email: contact.email } : {}));
-      $(".cal-alt", pane3).textContent = "You're booked. Taking you to the next step…";
-      setTimeout(function () { location.href = CONFIG.thankYou; }, 1400);
+        { status: "Booked", booked_at: nowISO(), calendly_event: evUri, calendly_invitee: invUri });
+      var altP = $(".cal-alt", pane3);
+      altP.innerHTML = 'You\'re booked. Taking you to the next step… <a href="' + CONFIG.thankYou + '">Continue</a>';
+      setTimeout(function () { flush(true); location.href = CONFIG.thankYou; }, 1400);
     }
   });
 
