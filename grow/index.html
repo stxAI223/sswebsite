@@ -93,7 +93,7 @@
         <div class="gw-text">
           <p class="gw-tag">Commercial real estate finance</p>
           <h3>A commercial real estate finance team turns cold email replies into call tasks</h3>
-          <p>A Pipedrive pipeline connected to their cold email. Every contact gets a card, and good replies become “Call now” tasks.</p>
+          <p>A custom sales pipeline connected to their cold email. Every contact gets a card, and good replies become “Call now” tasks.</p>
           <span class="gw-read">Read the story <span aria-hidden="true">&rarr;</span></span>
         </div>
       </a>
@@ -200,57 +200,20 @@
     </div>
 
     <form class="m-body m-pane" id="pane-2" novalidate>
-      <h2 id="m-title">A few quick questions</h2>
-      <p class="lede">So the call is about your business, not small talk. Tap to answer.</p>
+      <h2 id="m-title">Two quick questions</h2>
+      <p class="lede">So the call is about your business, not small talk.</p>
       <div class="qs">
         <div class="field">
-          <label for="q-website">Company website</label>
-          <input id="q-website" name="website" type="text" inputmode="url" autocomplete="url" placeholder="company.com" required>
-          <p class="err" id="q-website-err">Please add your website.</p>
+          <label for="q-business">What's your business?</label>
+          <input id="q-business" name="business" type="text" autocomplete="organization" placeholder="Company name or website" required>
+          <p class="err" id="q-business-err">Please tell us your business.</p>
         </div>
         <div class="field">
-          <label for="q-sell">What do you sell? <span class="opt">(one line)</span></label>
-          <input id="q-sell" name="offer" type="text" placeholder="e.g. payroll software for restaurants">
+          <label for="q-automate">What eats most of your week? <span class="opt">(optional)</span></label>
+          <textarea id="q-automate" name="automate_first" rows="3" maxlength="500" placeholder="e.g. following up with leads, invoicing, answering the same emails"></textarea>
         </div>
-        <fieldset class="q" data-name="revenue" data-required>
-          <legend>Monthly revenue</legend>
-          <div class="chips">
-            <label class="chip"><input type="radio" name="revenue" value="Under $20K"><span>Under $20K</span></label>
-            <label class="chip"><input type="radio" name="revenue" value="$20K–$50K"><span>$20K–$50K</span></label>
-            <label class="chip"><input type="radio" name="revenue" value="$50K–$100K"><span>$50K–$100K</span></label>
-            <label class="chip"><input type="radio" name="revenue" value="$100K–$500K"><span>$100K–$500K</span></label>
-            <label class="chip"><input type="radio" name="revenue" value="$500K+"><span>$500K+</span></label>
-          </div>
-        </fieldset>
-        <fieldset class="q" data-name="deal_size" data-required>
-          <legend>What's a new customer worth to you?</legend>
-          <div class="chips">
-            <label class="chip"><input type="radio" name="deal_size" value="Under $1K"><span>Under $1K</span></label>
-            <label class="chip"><input type="radio" name="deal_size" value="$1K–$5K"><span>$1K–$5K</span></label>
-            <label class="chip"><input type="radio" name="deal_size" value="$5K–$20K"><span>$5K–$20K</span></label>
-            <label class="chip"><input type="radio" name="deal_size" value="$20K+"><span>$20K+</span></label>
-          </div>
-        </fieldset>
-        <fieldset class="q" data-name="lead_sources">
-          <legend>Where do new customers come from today? <span class="opt">(pick any)</span></legend>
-          <div class="chips">
-            <label class="chip"><input type="checkbox" name="lead_sources" value="Referrals"><span>Referrals</span></label>
-            <label class="chip"><input type="checkbox" name="lead_sources" value="Cold outreach"><span>Cold outreach</span></label>
-            <label class="chip"><input type="checkbox" name="lead_sources" value="Ads"><span>Ads</span></label>
-            <label class="chip"><input type="checkbox" name="lead_sources" value="Content and social"><span>Content and social</span></label>
-            <label class="chip"><input type="checkbox" name="lead_sources" value="Not consistent yet"><span>Not consistent yet</span></label>
-          </div>
-        </fieldset>
-        <fieldset class="q" data-name="timeline" data-required>
-          <legend>When would you want to start?</legend>
-          <div class="chips">
-            <label class="chip"><input type="radio" name="timeline" value="Right away"><span>Right away</span></label>
-            <label class="chip"><input type="radio" name="timeline" value="In the next 30 days"><span>In the next 30 days</span></label>
-            <label class="chip"><input type="radio" name="timeline" value="Just looking"><span>Just looking</span></label>
-          </div>
-        </fieldset>
       </div>
-      <p class="err" id="q-err" role="alert">Please answer the questions above.</p>
+      <p class="err" id="q-err" role="alert">Please tell us your business.</p>
       <div class="m-actions">
         <button class="g-btn wide" type="submit" data-track="step2_submit">Next: pick a time <span class="arr" aria-hidden="true">&rarr;</span></button>
         <p class="m-note">Your answers go straight to Salvador, nobody else.</p>

@@ -86,10 +86,11 @@ a { color: inherit; }
 .apply-card .lede { margin-top: 8px; font-size: 16px; }
 .apply-row { display: grid; grid-template-columns: 1fr 1.2fr 1fr auto; gap: 12px; margin-top: 22px; align-items: end; }
 .field label, .q legend { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 7px; }
-.field input { width: 100%; font: 400 16px/1.2 var(--body); color: var(--ink); background: var(--paper); border: 1px solid transparent; border-radius: 10px; padding: 15px 14px; transition: border-color 0.2s ease, background 0.2s ease; }
-.field input::placeholder { color: #9a958d; }
-.field input:hover { border-color: var(--line); }
-.field input:focus { outline: none; background: var(--white); border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(0, 179, 212, 0.18); }
+.field textarea { resize: vertical; min-height: 92px; line-height: 1.45; }
+.field input, .field textarea { width: 100%; font: 400 16px/1.2 var(--body); color: var(--ink); background: var(--paper); border: 1px solid transparent; border-radius: 10px; padding: 15px 14px; transition: border-color 0.2s ease, background 0.2s ease; }
+.field input::placeholder, .field textarea::placeholder { color: #9a958d; }
+.field input:hover, .field textarea:hover { border-color: var(--line); }
+.field input:focus, .field textarea:focus { outline: none; background: var(--white); border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(0, 179, 212, 0.18); }
 .field input[aria-invalid="true"] { border-color: var(--a); background: #fff6f4; }
 .err { display: none; font-size: 13px; color: #c4321f; margin-top: 6px; }
 .err.on { display: block; }
@@ -298,3 +299,4 @@ dialog.g-modal[open] { animation: pop 0.32s var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.g-work + .t-proof { margin-top: 18px; }

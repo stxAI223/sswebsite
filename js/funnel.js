@@ -449,7 +449,7 @@
     document.documentElement.style.overflow = "hidden";
     if (!historyPushed) { try { history.pushState({ ssgModal: 1 }, ""); historyPushed = true; } catch (e) {} }
     track("popup_open", { step: step });
-    if (step === 2) setTimeout(function () { var w = $("#q-website"); if (!w.value) w.focus(); }, 80);
+    if (step === 2) setTimeout(function () { var w = $("#q-business"); if (w && !w.value) w.focus(); }, 80);
   }
   function closeModal(fromHistory) {
     if (!modal.open && !modal.hasAttribute("open")) return;
@@ -474,68 +474,34 @@
     }
   });
 
-  // step 2: qualifying questions
+  // step 2: two quick questions (business required, what eats their week optional)
+  var bizInput = form2.elements.business, weekInput = form2.elements.automate_first;
   function collectAnswers() {
-    function val(n) { var c = $('input[name="' + n + '"]:checked', form2); return c ? c.value : ""; }
-    return {
-      website: form2.elements.website.value.trim(),
-      offer: form2.elements.offer.value.trim(),
-      revenue: val("revenue"),
-      deal_size: val("deal_size"),
-      lead_sources: $$('input[name="lead_sources"]:checked', form2).map(function (c) { return c.value; }).join(", "),
-      timeline: val("timeline")
-    };
+    return { business: bizInput.value.trim(), automate_first: weekInput.value.trim() };
   }
   function restoreAnswers(a) {
     if (!a) return;
-    if (a.website) form2.elements.website.value = a.website;
-    if (a.offer) form2.elements.offer.value = a.offer;
-    ["revenue", "deal_size", "timeline"].forEach(function (k) {
-      var r = $$('input[name="' + k + '"]', form2).filter(function (i) { return i.value === a[k]; })[0];
-      if (r) r.checked = true;
-    });
-    (a.lead_sources || "").split(", ").forEach(function (v) {
-      var c = $$('input[name="lead_sources"]', form2).filter(function (i) { return i.value === v; })[0];
-      if (c) c.checked = true;
-    });
+    if (a.business) bizInput.value = a.business;
+    if (a.automate_first) weekInput.value = a.automate_first;
   }
   // finished answers, or a half-finished draft from a popup they closed
   restoreAnswers(answers || readJSON(LS, "ssg_q_draft"));
 
-  $$("input", form2).forEach(function (inp) {
-    inp.addEventListener("change", function () {
-      var q = inp.closest(".q"); if (q) { q.classList.remove("bad"); q.removeAttribute("aria-invalid"); }
-      if (!$(".q.bad", form2)) $("#q-err").classList.remove("on");
+  [bizInput, weekInput].forEach(function (inp) {
+    inp.addEventListener("input", function () {
+      if (inp === bizInput && bizInput.value.trim().length >= 2) { setErr(bizInput, $("#q-business-err"), false); $("#q-err").classList.remove("on"); }
       writeJSON(LS, "ssg_q_draft", collectAnswers());
-      track("field_filled", { form: "questions", field: inp.name, value: inp.type === "text" ? undefined : inp.value });
     });
+    inp.addEventListener("change", function () { track("field_filled", { form: "questions", field: inp.name }); });
   });
   form2.addEventListener("submit", function (e) {
     e.preventDefault();
-    var site = form2.elements.website;
-    var badSite = site.value.trim().length < 3;
-    setErr(site, $("#q-website-err"), badSite);
-    var missing = [], missingLabels = [];
-    $$(".q[data-required]", form2).forEach(function (q) {
-      var ok = !!$("input:checked", q);
-      q.classList.toggle("bad", !ok);
-      if (ok) q.removeAttribute("aria-invalid"); else q.setAttribute("aria-invalid", "true");
-      if (!ok) {
-        missing.push(q.getAttribute("data-name"));
-        missingLabels.push($("legend", q).firstChild.textContent.trim().replace(/\?$/, ""));
-      }
-    });
-    var qErr = $("#q-err");
-    qErr.textContent = missing.length ? "Please pick an answer for: " + missingLabels.join(", ") + "." : "Please answer the questions above.";
-    qErr.classList.toggle("on", missing.length > 0);
-    if (badSite || missing.length) {
-      track("form_error", { form: "questions", fields: (badSite ? ["website"] : []).concat(missing).join(",") });
-      if (badSite) site.focus();
-      else {
-        var q = $(".q.bad", form2);
-        q.scrollIntoView({ block: "center", behavior: "smooth" });
-        $("input", q).focus({ preventScroll: true });
-      }
+    var bad = bizInput.value.trim().length < 2;
+    setErr(bizInput, $("#q-business-err"), bad);
+    $("#q-err").classList.toggle("on", bad);
+    if (bad) {
+      track("form_error", { form: "questions", fields: "business" });
+      bizInput.focus();
       return;
     }
     answers = collectAnswers();
