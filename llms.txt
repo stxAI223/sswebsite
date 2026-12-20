@@ -1,0 +1,27 @@
+# SS Growth Automation
+
+> AI automation agency founded by Salvador Santolucito (Austin, Texas). We find the work eating a team's week and build custom AI systems that handle it: automated workflows, custom AI tools and assistants, systems integration, and done-for-you AI cold email (GTM). Fixed price per system; clients own what we build.
+
+Key facts:
+- 12+ companies worked with; $400K+ in pipeline generated (valued at a $2.7K average deal size)
+- Network of 24 vetted developers
+- Most first systems go live in one to three weeks
+- Contact: salvador@ssgrowthautomation.com, +1 737 212 4270, https://calendly.com/salvador-ai/new-meeting
+
+## Main pages
+- [AI automation services](https://www.ssgrowthautomation.com/): what we automate across sales, operations, support, finance, marketing and HR, how we work, FAQ
+- [AI cold email / GTM](https://www.ssgrowthautomation.com/gtm): done-for-you cold email with real campaign results
+- [Our work](https://www.ssgrowthautomation.com/our-work): case studies of systems we've built and handed over
+
+## Case studies
+- [Commercial real estate sales pipeline](https://www.ssgrowthautomation.com/our-work/cre-sales-pipeline): custom pipeline that turns cold email replies into call tasks
+- [NMS Screening & Compliance](https://www.ssgrowthautomation.com/our-work/nms-screening): a researched landing page for every new lead
+- [Talentless AI](https://www.ssgrowthautomation.com/our-work/talentless-ai): n8n workflow that translates, captions and posts videos after one approval
+- [DFY Meetings](https://www.ssgrowthautomation.com/our-work/dfy-meetings): AI proposal writer, handwritten-card skill and gift research
+- [SOC 2 lead finder](https://www.ssgrowthautomation.com/our-work/soc2-lead-finder): weekly scored list of startups that need SOC 2
+- [Our own outbound system](https://www.ssgrowthautomation.com/our-work/our-outbound-engine): the AI outbound engine we run daily
+- [Break The Limits](https://www.ssgrowthautomation.com/our-work/break-the-limits): custom AI personal assistant for a coaching business
+
+## Blog
+- [How to A/B test cold emails](https://www.ssgrowthautomation.com/blog/how-to-ab-test-cold-emails)
+- [My AI cold email GTM loop](https://www.ssgrowthautomation.com/blog/ai-cold-email-automation-loop)

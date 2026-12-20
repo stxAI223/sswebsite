@@ -156,3 +156,4 @@
   .w-grid3 { grid-template-columns: 1fr; }
   .w-grid3 > :last-child { display: flex; }
 }
+.w-h1-sub { display: block; margin-top: 18px; max-width: 34ch; font: 500 clamp(17px, 1.7vw, 21px)/1.4 var(--body); letter-spacing: 0; color: rgba(255, 255, 255, 0.84); }
