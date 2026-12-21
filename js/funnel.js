@@ -245,8 +245,9 @@
   var hasVideo = false;
   function initVSL(el) {
     var id = ytId(el.getAttribute("data-youtube"));
+    var src = (el.getAttribute("data-src") || "").trim();
     var name = el.getAttribute("data-vsl") || "video";
-    if (!id) {
+    if (!id && !src) {
       // no video yet: hide the whole slot instead of showing a placeholder
       var wrap = el.closest(".vsl-wrap") || el;
       wrap.hidden = true;
@@ -257,6 +258,13 @@
     el.innerHTML = '<button class="vsl-poster" type="button" aria-label="Play video">' +
       '<span class="vsl-play">' + PLAY + "</span>" + (len ? '<span class="vsl-len">' + esc(len) + "</span>" : "") + "</button>";
     var poster = el.firstChild;
+    if (src) {
+      // self-hosted video file (data-src), with an optional cover image (data-poster)
+      var cover = el.getAttribute("data-poster") || "";
+      if (cover) poster.style.backgroundImage = "url(" + cover + ")";
+      poster.addEventListener("click", function () { playFile(el, src, cover, name, poster); }, { once: true });
+      return;
+    }
     var hi = new Image();
     hi.onload = function () { poster.style.backgroundImage = "url(" + (hi.naturalWidth > 200 ? hi.src : "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg") + ")"; };
     hi.onerror = function () { poster.style.backgroundImage = "url(https://i.ytimg.com/vi/" + id + "/hqdefault.jpg)"; };
@@ -319,6 +327,57 @@
       });
     }, fallback);
   }
+  // watch tracking shared by self-hosted videos: play, 25/50/75/95%, pause, complete
+  function videoTracker(name) {
+    var key = "ssg_vsl_" + name;
+    var maxPct = parseInt(LS.getItem(key), 10) || 0, marks = {}, watched = 0, timer = null, started = false;
+    function progress(pct) {
+      if (pct > maxPct) { maxPct = pct; LS.setItem(key, String(pct)); }
+      [25, 50, 75, 95].forEach(function (m) {
+        if (pct >= m && !marks[m]) {
+          marks[m] = 1;
+          var lead = {}; lead[name === "landing" ? "vsl_watched_pct" : "thank_you_video_pct"] = maxPct;
+          track("video_progress", { video: name, pct: m, seconds_watched: watched }, lead);
+        }
+      });
+    }
+    return {
+      progress: progress,
+      playing: function () {
+        if (!started) { started = true; track("video_play", { video: name }); }
+        clearInterval(timer); timer = setInterval(function () { watched++; }, 1000);
+      },
+      paused: function () { clearInterval(timer); track("video_pause", { video: name, seconds_watched: watched, pct: maxPct }); },
+      ended: function () { clearInterval(timer); progress(100); track("video_complete", { video: name, seconds_watched: watched }); }
+    };
+  }
+
+  function playFile(el, src, cover, name, poster) {
+    track("video_click", { video: name });
+    var t = videoTracker(name);
+    var v = document.createElement("video");
+    v.controls = true;
+    v.playsInline = true;
+    v.setAttribute("playsinline", "");
+    v.setAttribute("controlslist", "nodownload");
+    v.preload = "auto";
+    if (cover) v.poster = cover;
+    v.src = src;
+    el.insertBefore(v, poster);
+    // the cover stays on top (as a loading state) until the video actually plays
+    poster.classList.add("is-loading");
+    poster.disabled = true;
+    function dropPoster() { if (poster.parentNode) poster.parentNode.removeChild(poster); }
+    v.addEventListener("playing", function () { dropPoster(); t.playing(); });
+    v.addEventListener("pause", function () { if (!v.ended) t.paused(); });
+    v.addEventListener("ended", function () { t.ended(); });
+    v.addEventListener("timeupdate", function () { if (v.duration > 0) t.progress(Math.floor(v.currentTime / v.duration * 100)); });
+    v.addEventListener("error", function () { dropPoster(); track("video_error", { video: name }); });
+    var p = v.play();
+    // if the browser blocks playback with sound, show the player's own controls so one more tap starts it
+    if (p && p.catch) p.catch(function () { dropPoster(); });
+  }
+
   $$(".vsl[data-vsl]").forEach(initVSL);
   // copy that only makes sense with (or without) a video
   $$("[data-if-video]").forEach(function (n) { n.hidden = !hasVideo; });

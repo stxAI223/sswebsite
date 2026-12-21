@@ -24,6 +24,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/grow.css">
+<link rel="preload" as="image" href="/videos/vsl-grow-poster.jpg">
 </head>
 <body data-page="grow">
 
@@ -39,9 +40,9 @@
     <p class="g-sub">We find the work eating <b>your</b> team's week, then build AI systems that do it for you. Priced up front, and <b>yours to keep.</b></p>
 
     <div class="vsl-wrap">
-      <!-- VIDEO: put the YouTube video ID in data-youtube (the part after youtu.be/ or watch?v=).
-           Unlisted works. data-length is the label shown on the cover, e.g. "4 min". -->
-      <div class="vsl" data-vsl="landing" data-youtube="" data-length=""></div>
+      <!-- VIDEO: self-hosted file in data-src (+ cover image in data-poster), or a YouTube ID in data-youtube.
+           data-length is the label shown on the cover. Leave both empty to hide the video. -->
+      <div class="vsl" data-vsl="landing" data-src="/videos/vsl-grow.mp4" data-poster="/videos/vsl-grow-poster.jpg" data-youtube="" data-length="2:37"></div>
       <p class="vsl-cap">Watch this first. Then apply below and pick a time.</p>
     </div>
   </div>
